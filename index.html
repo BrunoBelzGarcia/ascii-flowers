@@ -57,6 +57,83 @@
   button:hover { color:#fff; border-color:#a99b78; }
   button:disabled { opacity:.55; cursor:default; }
   button:focus-visible { outline:2px solid #e8d39b; outline-offset:3px; }
+  .letter-trigger {
+    position:absolute;
+    z-index:1;
+    left:var(--letter-x);
+    top:var(--letter-y);
+    width:var(--letter-width);
+    height:44px;
+    padding:0;
+    border:0;
+    background:transparent;
+    transform:translate(-50%,-50%);
+  }
+  .envelope {
+    position:relative;
+    display:grid;
+    place-items:center;
+    width:100%;
+    height:clamp(25px,calc(var(--letter-width) * .58),34px);
+    border:1px solid #8b713e;
+    border-radius:3px;
+    background:linear-gradient(151deg,transparent 49%,#ab9059 50%,transparent 53%) bottom left / 50% 75% no-repeat,
+               linear-gradient(209deg,transparent 49%,#ab9059 50%,transparent 53%) bottom right / 50% 75% no-repeat,
+               #ead8ad;
+    box-shadow:0 2px 6px #160d04a8;
+    color:#61461d;
+    font:700 12px/1 monospace;
+    transform:rotate(-9deg);
+  }
+  .envelope::before {
+    position:absolute;
+    content:"";
+    inset:0 0 auto;
+    height:65%;
+    background:#8b713e;
+    clip-path:polygon(0 0,100% 0,50% 100%);
+  }
+  .envelope::after {
+    position:absolute;
+    content:"";
+    inset:0 1px auto;
+    height:calc(65% - 1px);
+    background:#f6e6bd;
+    clip-path:polygon(0 0,100% 0,50% 100%);
+  }
+  .envelope span { position:relative; z-index:1; }
+  .letter-trigger:is(:hover,:focus-visible) .envelope { filter:brightness(1.12); }
+  .letter-note {
+    width:min(calc(100% - 32px),21rem);
+    padding:52px 26px 26px;
+    border:1px solid #ad8d53;
+    border-radius:4px;
+    background:#f1e4c9;
+    color:#322614;
+    box-shadow:0 8px 40px #0009, inset 0 0 0 4px #e5d2aa;
+  }
+  .letter-note::backdrop { background:#0009; }
+  .letter-note p { margin:0 0 15px; font:19px/1.45 Georgia,serif; }
+  .letter-note a { color:#634819; font:600 14px/1.4 monospace; text-underline-offset:3px; }
+  .letter-note :focus-visible { outline:2px solid #634819; outline-offset:3px; }
+  .letter-close {
+    position:absolute;
+    top:5px;
+    right:5px;
+    width:44px;
+    padding:0;
+    border:0;
+    background:transparent;
+    color:#634819;
+    font:22px/1 monospace;
+  }
+  .letter-close:hover { color:#322614; background:#e5d2aa; }
+  @media(prefers-reduced-motion:no-preference) {
+    .letter-note[open] { animation:unfold-note .2s ease-out; }
+    @keyframes unfold-note {
+      from { opacity:0; transform:translateY(8px); }
+    }
+  }
   #download { background:#e8d39b; color:#181406; font-weight:600; }
   #download:hover { background:#f6e4b2; }
   #download span { margin-inline-end:6px; }
@@ -73,7 +150,19 @@
 <div class="sky" id="sky" aria-hidden="true"></div>
 <main>
   <h1 class="greeting">Flowers for you</h1>
-  <div class="art"><canvas id="bouquet" role="img" aria-label="Wrapped ASCII bouquet with sunflowers, pink lilies, asters, daisies, and blue wildflowers">ASCII flowers.</canvas></div>
+  <div class="art">
+    <canvas id="bouquet" role="img" aria-label="Wrapped ASCII bouquet with sunflowers, pink lilies, asters, daisies, and blue wildflowers">ASCII flowers.</canvas>
+    <button id="open-letter" class="letter-trigger" type="button" aria-label="Open letter" aria-haspopup="dialog" aria-controls="letter-note" hidden>
+      <span class="envelope" aria-hidden="true"><span>*</span></span>
+    </button>
+    <dialog id="letter-note" class="letter-note" aria-label="Letter" aria-describedby="letter-message">
+      <form method="dialog">
+        <button class="letter-close" type="submit" aria-label="Close letter" autofocus>×</button>
+      </form>
+      <p id="letter-message">If you want to know what’s been on my mind, I write some of it here.</p>
+      <a href="https://mypostscript.pages.dev/">Read my Postscript</a>
+    </dialog>
+  </div>
   <footer aria-label="Save flowers">
     <div class="actions">
       <button id="download" type="button"><span aria-hidden="true">↓</span>Download image</button>
@@ -93,6 +182,8 @@ const statusMessage = document.getElementById('status');
 const copyButton = document.getElementById('copy');
 const downloadButton = document.getElementById('download');
 const replayButton = document.getElementById('replay');
+const letterButton = document.getElementById('open-letter');
+const letterNote = document.getElementById('letter-note');
 const BLOOM_DURATION = 6200;
 const BLOOM_FRAME_INTERVAL = 1000 / 24;
 const BOUQUET_WIDTH = 1000;
@@ -725,17 +816,25 @@ function resizeBouquet() {
   if (!canvasContext) throw new Error('Your browser could not create the display canvas.');
   canvasContext.setTransform(dpr, 0, 0, dpr, 0, 0);
   canvasContext.imageSmoothingQuality = 'high';
-  layout = { width, height, scale, dpr, cols, finishedBouquet, canvasContext };
+  const artWidth = scale * BOUQUET_WIDTH;
+  const artHeight = scale * BOUQUET_HEIGHT;
+  const artLeft = (width - artWidth) / 2;
+  const artTop = (height - artHeight) / 2;
+  layout = { width, height, dpr, cols, finishedBouquet, canvasContext, artLeft, artTop, artWidth, artHeight };
   paintFrame(bloomStart === null ? BLOOM_DURATION : performance.now() - bloomStart);
+
+  // Anchor the HTML envelope to the front fold in bouquet coordinates.
+  letterButton.style.setProperty('--letter-x', `${artLeft + 571 * scale}px`);
+  letterButton.style.setProperty('--letter-y', `${artTop + 867 * scale}px`);
+  letterButton.style.setProperty('--letter-width', `${Math.max(44, Math.min(60, 117 * scale))}px`);
+  letterButton.hidden = false;
 }
 function paintFrame(time) {
-  const { width, height, scale, cols, finishedBouquet, canvasContext } = layout;
+  const { width, height, cols, finishedBouquet, canvasContext, artLeft, artTop, artWidth, artHeight } = layout;
   const { art } = time >= BLOOM_DURATION ? finishedBouquet : createBouquet(cols, time);
   canvasContext.fillStyle = '#000';
   canvasContext.fillRect(0, 0, width, height);
-  const artWidth = scale * BOUQUET_WIDTH;
-  const artHeight = scale * BOUQUET_HEIGHT;
-  canvasContext.drawImage(art, (width - artWidth) / 2, (height - artHeight) / 2, artWidth, artHeight);
+  canvasContext.drawImage(art, artLeft, artTop, artWidth, artHeight);
 }
 function playBloom() {
   if (!layout) return;
@@ -785,6 +884,8 @@ try {
 } catch (error) {
   fail(error);
 }
+letterButton.addEventListener('click', () => letterNote.showModal());
+letterNote.addEventListener('close', () => letterButton.focus());
 replayButton.addEventListener('click', () => {
   try { playBloom(); } catch (error) { fail(error); }
 });
